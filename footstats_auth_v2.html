@@ -1,0 +1,137 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="theme-color" content="#0a0e1e">
+<title>FootStats Pro — Acesso</title>
+<style>
+:root{--bg:#0a0e1a;--card:#151d35;--card2:#1a2540;--a:#00e5a0;--b:#4fc3f7;--gold:#ffd700;--red:#ff5555;--txt:#e8eaf6;--muted:#8994c7;--line:rgba(255,255,255,.09)}
+*{box-sizing:border-box}body{margin:0;background:var(--bg);color:var(--txt);font:14px Arial,sans-serif;min-height:100vh;display:grid;place-items:center;padding:18px}
+.wrap{width:min(420px,100%)}.logo{text-align:center;margin-bottom:20px}.logo b{font-size:36px;letter-spacing:2px;color:var(--a)}.logo b span{color:#ff6b35}.logo small{display:block;color:var(--muted);margin-top:4px}
+.card{background:var(--card);border:1px solid var(--line);border-radius:20px;padding:22px;box-shadow:0 15px 50px #0005}
+h1{font-size:24px;margin:0 0 5px;color:var(--a)}.sub{color:var(--muted);font-size:13px;margin-bottom:18px}
+label{display:block;color:var(--muted);font-size:12px;margin:12px 0 5px}input{width:100%;padding:12px;border-radius:10px;border:1px solid var(--line);background:#ffffff0b;color:var(--txt);outline:0}input:focus{border-color:var(--a)}
+button{width:100%;padding:13px;border-radius:10px;border:0;margin-top:14px;font-weight:700;cursor:pointer}button.primary{background:var(--a);color:var(--bg)}button.alt{background:transparent;color:var(--muted);border:1px solid var(--line)}
+.msg{display:none;padding:11px;border-radius:10px;margin:12px 0;font-size:13px}.msg.show{display:block}.err{background:#ff44441c;color:#ff9090}.ok{background:#00e5a01a;color:var(--a)}.info{background:#4fc3f71a;color:var(--b)}
+.plan{border:1px solid var(--line);border-radius:13px;padding:14px;margin:10px 0;cursor:pointer}.plan.sel{border:2px solid var(--a);background:#00e5a00d}.price{font-size:25px;font-weight:800}.muted{color:var(--muted);font-size:12px;line-height:1.55}.hidden{display:none}.row{display:flex;justify-content:space-between;align-items:center}.link{color:var(--b);text-decoration:underline;cursor:pointer;font-size:12px;margin-top:14px;text-align:center}.badge{color:var(--gold);font-size:10px;font-weight:bold}
+</style>
+</head>
+<body>
+<div class="wrap">
+  <div class="logo"><b>FOOT<span>STATS</span> PRO</b><small>ANÁLISES & PALPITES COM IA</small></div>
+  <main class="card" id="app"></main>
+</div>
+
+<script>
+/*
+  FootStats Pro Auth v2
+  IMPORTANTE:
+  - A senha NÃO é mais armazenada como base64 no navegador.
+  - A autenticação deve ser feita pelo Supabase Auth.
+  - O navegador nunca recebe a Service Role Key.
+  - A liberação de pagamento deve ser feita pelo webhook/Edge Function.
+*/
+const CONFIG={
+  SUPABASE_URL:"https://hbgjtznxkkwaznonayzu.supabase.co",
+  SUPABASE_ANON_KEY:"COLE_AQUI_A_ANON_KEY",
+  LINK_MENSAL:"https://mpago.li/2xukV2D",
+  LINK_VITALICIO:"https://mpago.la/2Ws2PNM",
+  PRECO_MENSAL:35,
+  PRECO_VITALICIO:350,
+  APP_URL:"/futebol_stats_pro_v26.html"
+};
+
+let state={screen:"login",plan:"mensal",user:null};
+
+async function api(path,opts={}){
+  const h=Object.assign({"Content-Type":"application/json","apikey":CONFIG.SUPABASE_ANON_KEY},opts.headers||{});
+  if(opts.token)h.Authorization="Bearer "+opts.token;
+  const r=await fetch(CONFIG.SUPABASE_URL+path,{...opts,headers:h});
+  let data=null;try{data=await r.json()}catch{}
+  return {ok:r.ok,status:r.status,data};
+}
+function msg(t,type="info"){const e=document.querySelector("#msg");if(!e)return;e.className="msg show "+type;e.textContent=t}
+function setBusy(v){document.querySelectorAll("button").forEach(b=>b.disabled=v)}
+function sessionSave(s){localStorage.setItem("fsp_session",JSON.stringify(s))}
+function sessionGet(){try{return JSON.parse(localStorage.getItem("fsp_session")||"null")}catch{return null}}
+function sessionClear(){localStorage.removeItem("fsp_session")}
+
+function render(){
+ const a=document.querySelector("#app");
+ if(state.screen==="login")a.innerHTML=login();
+ else if(state.screen==="signup")a.innerHTML=signup();
+ else if(state.screen==="plans")a.innerHTML=plans();
+ else if(state.screen==="profile")a.innerHTML=profile();
+ else a.innerHTML=payment();
+}
+function login(){return `<h1>Entrar</h1><div class=sub>Acesse sua conta FootStats Pro</div><div id=msg class=msg></div>
+<label>E-mail</label><input id=email type=email autocomplete=email placeholder=seu@email.com>
+<label>Senha</label><input id=pass type=password autocomplete=current-password placeholder="••••••••">
+<button class=primary onclick=loginDo()>Entrar</button>
+<button class=alt onclick="state.screen='signup';render()">Criar conta</button>
+<div class=link onclick="state.screen='plans';render()">Ver planos</div>`}
+function signup(){return `<h1>Criar conta</h1><div class=sub>Crie sua conta e escolha o plano depois.</div><div id=msg class=msg></div>
+<label>Nome</label><input id=name autocomplete=name>
+<label>E-mail</label><input id=email type=email autocomplete=email>
+<label>Senha</label><input id=pass type=password autocomplete=new-password>
+<label>Confirmar senha</label><input id=pass2 type=password autocomplete=new-password>
+<button class=primary onclick=signupDo>Criar conta</button>
+<div class=link onclick="state.screen='login';render()">Voltar</div>`}
+function plans(){return `<h1>Planos</h1><div class=sub>Acesso às análises, estatísticas e recursos do FootStats Pro.</div><div id=msg class=msg></div>
+<div class="plan ${state.plan==='mensal'?'sel':''}" onclick="state.plan='mensal';render()"><div class=row><b>Plano Mensal</b><span class=badge>R$ 35/mês</span></div><div class=muted>Renovação mensal · análises IA · estatísticas · palpites.</div></div>
+<div class="plan ${state.plan==='vitalicio'?'sel':''}" onclick="state.plan='vitalicio';render()"><div class=row><b>Plano Vitalício</b><span class=badge>R$ 350 único</span></div><div class=muted>Acesso sem renovação + atualizações futuras.</div></div>
+<button class=primary onclick=buy()>Continuar para pagamento</button>
+<button class=alt onclick="state.screen='login';render()">Voltar</button>`}
+function payment(){const p=state.plan==="mensal";const link=p?CONFIG.LINK_MENSAL:CONFIG.LINK_VITALICIO;return `<h1>Pagamento</h1><div class=sub>${p?'Plano Mensal — R$ 35/mês':'Plano Vitalício — R$ 350 único'}</div>
+<div id=msg class=msg></div><div class=muted>1. Clique em pagar. 2. Conclua o pagamento no Mercado Pago. 3. O webhook do servidor confirma a cobrança. 4. Volte ao FootStats e atualize.</div>
+<a href="${link}" target="_blank" rel="noopener"><button class=primary>Pagar agora</button></a>
+<button class=alt onclick=refreshAccess>Verificar meu acesso</button>
+<div class=link onclick="state.screen='plans';render()">Trocar plano</div>`}
+function profile(){const u=state.user||{};return `<h1>Olá, ${esc(u.nome||"Usuário")}!</h1><div class=sub>${esc(u.email||"")}</div>
+<div class=msg show>Plano: ${u.plano==="vitalicio"?"🏆 Vitalício":u.plano==="mensal"?"📅 Mensal":"Sem plano"}<br>Status: ${u.ativo?"Ativo":"Aguardando ativação"}</div>
+<button class=primary onclick=openApp>Abrir FootStats Pro</button>
+<button class=alt onclick="state.screen='plans';render()">Planos</button>
+<button class=alt onclick=logout>Sair</button>`}
+function esc(s){return String(s).replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]))}
+
+async function loginDo(){
+ const email=document.querySelector("#email").value.trim().toLowerCase(),password=document.querySelector("#pass").value;
+ if(!email||!password)return msg("Preencha e-mail e senha.","err");
+ setBusy(true);msg("Entrando...","info");
+ const r=await api("/auth/v1/token?grant_type=password",{method:"POST",body:JSON.stringify({email,password})});
+ setBusy(false);
+ if(!r.ok)return msg("E-mail ou senha inválidos.","err");
+ const token=r.data.access_token;
+ const p=await api("/rest/v1/usuarios?select=*&id=eq."+encodeURIComponent(r.data.user.id),{token});
+ if(!p.ok||!p.data?.[0])return msg("Conta autenticada, mas perfil não encontrado.","err");
+ state.user=p.data[0];sessionSave({access_token:token,user_id:r.data.user.id});
+ if(state.user.ativo)state.screen="profile";else state.screen="plans";render();
+}
+async function signupDo(){
+ const nome=document.querySelector("#name").value.trim(),email=document.querySelector("#email").value.trim().toLowerCase(),p=document.querySelector("#pass").value,p2=document.querySelector("#pass2").value;
+ if(!nome||!email||p.length<6)return msg("Preencha os campos. A senha deve ter pelo menos 6 caracteres.","err");
+ if(p!==p2)return msg("As senhas não coincidem.","err");
+ setBusy(true);msg("Criando conta...","info");
+ const r=await api("/auth/v1/signup",{method:"POST",body:JSON.stringify({email,password:p,data:{nome}})});
+ setBusy(false);
+ if(!r.ok)return msg(r.data?.msg||"Não foi possível criar a conta.","err");
+ state.screen="login";render();setTimeout(()=>msg("Conta criada. Faça login para continuar.","ok"),50);
+}
+async function refreshAccess(){
+ const s=sessionGet();if(!s)return state.screen="login",render();
+ const r=await api("/rest/v1/usuarios?select=*&id=eq."+encodeURIComponent(s.user_id),{token:s.access_token});
+ if(r.ok&&r.data?.[0]){state.user=r.data[0];state.screen=state.user.ativo?"profile":"plans";render();if(!state.user.ativo)msg("Pagamento ainda não confirmado. Aguarde o webhook.","info")}
+ else msg("Não foi possível verificar agora.","err");
+}
+function buy(){
+ if(!state.user){state.screen="login";render();return}
+ state.screen="payment";render();
+}
+function openApp(){if(!state.user?.ativo)return msg("Seu acesso ainda não está ativo.","err");location.href=CONFIG.APP_URL}
+function logout(){sessionClear();state.user=null;state.screen="login";render()}
+
+(async()=>{const s=sessionGet();if(s){const r=await api("/rest/v1/usuarios?select=*&id=eq."+encodeURIComponent(s.user_id),{token:s.access_token});if(r.ok&&r.data?.[0]){state.user=r.data[0];state.screen=state.user.ativo?"profile":"plans"}}render()})();
+</script>
+</body>
+</html>
